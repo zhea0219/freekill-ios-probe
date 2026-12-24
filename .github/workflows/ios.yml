@@ -45,7 +45,7 @@ jobs:
           ./Configure ios64-xcrun no-shared no-tests no-asm -miphoneos-version-min=17.0
           make -j3 build_generated
           make -j3 libcrypto.a > "$RUNNER_TEMP/crypto.log" || { tail -30 "$RUNNER_TEMP/crypto.log"; exit 1; }
-          xcrun lipo -verify_arch arm64 libcrypto.a
+          xcrun lipo libcrypto.a -verify_arch arm64
       - name: Cross-compile for physical devices
         run: |
           "$QT_BASE/ios/bin/qt-cmake" -S . -B build-ios -G Xcode \
@@ -57,7 +57,7 @@ jobs:
         run: |
           app="$(find build-ios -type d -name FKProbe.app -print -quit)"
           test -f "$app/FKProbe"
-          xcrun lipo -verify_arch arm64 "$app/FKProbe"
+          xcrun lipo "$app/FKProbe" -verify_arch arm64
           xcrun vtool -show-build "$app/FKProbe" | tee "$RUNNER_TEMP/platform.txt"
           grep -Eq 'platform +IOS$' "$RUNNER_TEMP/platform.txt"
           mkdir -p out/Payload

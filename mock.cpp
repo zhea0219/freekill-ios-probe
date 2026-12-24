@@ -24,10 +24,11 @@ int mockLobby() {
     QUdpSocket udp;
     CHECK(srv.listen(QHostAddress::LocalHost,0))
     CHECK(udp.bind(QHostAddress(QHostAddress::LocalHost),srv.serverPort()))
+    int udpResult=-1;
     QObject::connect(&udp,&QUdpSocket::readyRead,&udp,[&]{
         auto req=udp.receiveDatagram();
         if(req.data().startsWith("fkGetDetail,"))
-            udp.writeDatagram(QByteArray("[\"0.5.25+\",\"\",\"\",20,4]"),req.senderAddress(),quint16(req.senderPort()));
+            udpResult=int(udp.writeDatagram(QByteArray("[\"0.5.25+\",\"\",\"\",20,4]"),req.senderAddress(),quint16(req.senderPort())));
     });
     QByteArray scripts;
     QDataStream out(&scripts,QIODevice::WriteOnly);
@@ -56,7 +57,9 @@ int mockLobby() {
     engine.setInitialProperties({{"session",QVariant::fromValue<QObject*>(&lobby)}});
     engine.loadFromModule("Lab.Probe","Hall");
     CHECK(!engine.rootObjects().isEmpty())
-    CHECK(until([&]{return lobby.view()["status"].toString().startsWith("4 / 20");}))
+    const bool ready=until([&]{return lobby.view()["status"].toString().startsWith("4 / 20");});
+    qInfo()<<"Mock UDP response bytes"<<udpResult<<"decoded"<<ready;
+    CHECK(ready)
     for(int i=0;i<3;i++) {
         lobby.login("fixture","fake");
         CHECK(until([&]{return srv.hasPendingConnections();}))

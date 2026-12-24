@@ -94,11 +94,17 @@ bool Lobby::configure(const QString &dir) {
 void Lobby::query() {
     if (!port || udp) return;
     auto *sock=new QUdpSocket(this);
+    const QHostAddress local(address.protocol()==QAbstractSocket::IPv4Protocol
+        ? QHostAddress::AnyIPv4 : QHostAddress::AnyIPv6);
+    if (!sock->bind(local,0)) {
+        sock->deleteLater();fields["status"]="状态查询不可用，可尝试登录";emit changed();return;
+    }
     udp=sock;
     connect(sock,&QUdpSocket::readyRead,this,[this,sock] {
         while (sock==udp && sock->hasPendingDatagrams()) {
             const auto reply=sock->receiveDatagram(32768);
-            if(reply.senderAddress()!=address || reply.senderPort()!=port) continue;
+            if(!reply.senderAddress().isEqual(address,QHostAddress::ConvertV4MappedToIPv4)
+               || reply.senderPort()!=port) continue;
             const auto a=QJsonDocument::fromJson(reply.data()).array();
             if(a.size()<5 || !a[0].isString() || !a[3].isDouble() || !a[4].isDouble()) continue;
             statusTimer.stop();
@@ -115,7 +121,7 @@ void Lobby::query() {
     fields["status"]="正在检测…"; fields["version"]="";
     fields["occupancy"]="? / ??";fields["latency"]="";emit changed();
     watch.start(); statusTimer.start(4000);
-    sock->writeDatagram(QByteArray("fkGetDetail,ios"),address,port);
+    if(sock->writeDatagram(QByteArray("fkGetDetail,ios"),address,port)<0)statusTimer.start(1);
 }
 
 void Lobby::resetPassword() {
