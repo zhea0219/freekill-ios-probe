@@ -1,26 +1,19 @@
-name: iPhone compatibility probe
+name: iOS native engine
 on:
   workflow_dispatch:
     inputs:
-      host_only:
-        description: Run only the desktop integration tests
+      deps_only:
         type: boolean
         default: false
-      fallback:
-        description: Use a standard Intel macOS 26 host when Apple Silicon hosts are unavailable
-        type: boolean
-        default: false
-
 permissions:
   contents: read
 concurrency:
-  group: ${{ inputs.fallback && 'ios-probe-macos26' || 'ios-probe' }}
+  group: ios-native-sdk
   cancel-in-progress: false
-
 jobs:
-  probe:
+  native:
     if: github.event.repository.private == false
-    runs-on: ${{ inputs.fallback && 'macos-26-intel' || 'xcode-27' }}
+    runs-on: macos-26-intel
     timeout-minutes: 20
     env:
       QT_VERSION: '6.11.3'
@@ -32,66 +25,58 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
         with:
           python-version: '3.12'
-      - name: Verify inputs
+      - name: Inspect SDK
         run: |
           xcodebuild -version
-          xcrun --sdk iphoneos --show-sdk-version
           python fetch.py
-          python -m pip install aqtinstall==3.3.0
-      - name: Install Qt for iPhone and macOS
-        id: qt
-        run: |
-          if [[ "${{ inputs.host_only }}" == "true" ]]; then
-            aqt install-qt mac desktop "$QT_VERSION" clang_64 -O "$RUNNER_TEMP/Qt"
-          else
-            aqt install-qt mac ios "$QT_VERSION" ios --autodesktop -O "$RUNNER_TEMP/Qt"
-          fi
           echo "QT_BASE=$RUNNER_TEMP/Qt/$QT_VERSION" >> "$GITHUB_ENV"
-      - name: Build static crypto for iPhone
-        if: ${{ !inputs.host_only }}
-        working-directory: vendor/openssl-3.5.10
-        run: |
-          ./Configure ios64-xcrun no-shared no-tests no-asm -miphoneos-version-min=17.0
-          make -j3 build_generated
-          make -j3 libcrypto.a > "$RUNNER_TEMP/crypto.log" || { tail -30 "$RUNNER_TEMP/crypto.log"; exit 1; }
-          xcrun lipo libcrypto.a -verify_arch arm64
-      - name: Cross-compile for physical devices
-        if: ${{ !inputs.host_only }}
-        run: |
-          "$QT_BASE/ios/bin/qt-cmake" -S . -B build-ios -G Xcode \
-            -DQT_HOST_PATH="$QT_BASE/macos" -DCMAKE_SYSTEM_NAME=iOS \
-            -DCMAKE_OSX_SYSROOT=iphoneos -DCMAKE_OSX_ARCHITECTURES=arm64 \
-            -DCMAKE_OSX_DEPLOYMENT_TARGET=17.0 -DCMAKE_XCODE_ATTRIBUTE_CODE_SIGNING_ALLOWED=NO
-          cmake --build build-ios --target FKProbe --config Release --parallel 3 -- -quiet CODE_SIGNING_ALLOWED=NO
-      - name: Verify and package unsigned app
-        if: ${{ !inputs.host_only }}
-        run: |
-          app="$(find build-ios -type d -name FKProbe.app -print -quit)"
-          test -f "$app/FKProbe"
-          xcrun lipo "$app/FKProbe" -verify_arch arm64
-          xcrun vtool -show-build "$app/FKProbe" | tee "$RUNNER_TEMP/platform.txt"
-          grep -Eq 'platform +IOS$' "$RUNNER_TEMP/platform.txt"
-          mkdir -p out/Payload
-          ditto "$app" out/Payload/FKProbe.app
-          cd out
-          ditto -c -k --keepParent Payload FKProbe-unsigned.ipa
-          unzip -tq FKProbe-unsigned.ipa
-          shasum -a 256 FKProbe-unsigned.ipa > SHA256SUMS
-          cat SHA256SUMS
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        if: ${{ !inputs.host_only }}
+      - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830
+        id: qt
         with:
-          name: FKProbe-unsigned
+          key: darwin26-qt6.11.3-ios-static-1
+          path: ${{ runner.temp }}/Qt
+      - name: Install mobile Qt
+        if: steps.qt.outputs.cache-hit != 'true'
+        run: |
+          python -m pip install aqtinstall==3.3.0
+          aqt list-qt mac ios --modules "$QT_VERSION" ios
+          aqt install-qt mac ios "$QT_VERSION" ios -m qt5compat qtmultimedia qtshadertools -O "$RUNNER_TEMP/Qt" &
+          ios=$!
+          aqt install-qt mac desktop "$QT_VERSION" clang_64 -m qtshadertools -O "$RUNNER_TEMP/Qt"
+          wait "$ios"
+      - uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830
+        if: steps.qt.outputs.cache-hit != 'true'
+        with:
+          key: darwin26-qt6.11.3-ios-static-1
+          path: ${{ runner.temp }}/Qt
+      - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830
+        id: deps
+        with:
+          key: darwin26-crypto3510-git191-1
+          path: vendor/ios-libs
+      - name: Build iOS static dependencies
+        if: steps.deps.outputs.cache-hit != 'true'
+        run: bash dependencies.sh
+      - uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830
+        if: steps.deps.outputs.cache-hit != 'true'
+        with:
+          key: darwin26-crypto3510-git191-1
+          path: vendor/ios-libs
+      - name: Inspect native modules
+        run: |
+          ls "$QT_BASE/ios/lib/cmake" | grep -E 'Graphical|Compatible|Compat|Multimedia|Shader|Svg|QuickEffects|GuiPrivate'
+          ls "$QT_BASE/ios/qml/Qt5Compat/GraphicalEffects" || true
+          ls "$QT_BASE/macos/bin/qsb"
+          ls vendor/ios-libs/lib
+      - name: Build device client from pinned sources
+        if: ${{ !inputs.deps_only }}
+        run: bash build.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: ${{ !inputs.deps_only }}
+        with:
+          name: FKNative-unsigned
           path: |
             out/FKProbe-unsigned.ipa
             out/SHA256SUMS
           if-no-files-found: error
           retention-days: 2
-      - name: Run native macOS Qt, Lua and FreeKill transport check
-        if: ${{ !cancelled() && steps.qt.outcome == 'success' }}
-        run: |
-          "$QT_BASE/macos/bin/qt-cmake" -S . -B build-host -G Ninja \
-            -DCMAKE_BUILD_TYPE=Release -DOPENSSL_ROOT_DIR="$(brew --prefix openssl@3)"
-          cmake --build build-host --target FKProbe --parallel 3
-          QT_QPA_PLATFORM=offscreen build-host/FKProbe.app/Contents/MacOS/FKProbe --self-test
-          QT_QPA_PLATFORM=offscreen build-host/FKProbe.app/Contents/MacOS/FKProbe --lobby-test
