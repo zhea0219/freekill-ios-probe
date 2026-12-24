@@ -14,6 +14,10 @@ add_library(lua54 STATIC ${LUA_SOURCES})
 target_include_directories(lua54 PUBLIC "${VENDOR}/lua-5.4.8/src")
 target_compile_definitions(lua54 PRIVATE LUA_USE_IOS)
 qt_add_executable(FKProbe MACOSX_BUNDLE Mobile.cpp Keychain.mm Audio.mm)
+# Only use AVFoundation on Apple devices. The static FFmpeg plugin requires
+# separate codec libraries which aren't distributed in this SDK.
+qt_import_plugins(FKProbe INCLUDE_BY_TYPE multimedia Qt6::QDarwinMediaPlugin
+    EXCLUDE Qt6::QFFmpegMediaPlugin)
 set_source_files_properties(Keychain.mm Audio.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
 set_target_properties(FKProbe PROPERTIES
     MACOSX_BUNDLE_GUI_IDENTIFIER "org.example.fkprobe"

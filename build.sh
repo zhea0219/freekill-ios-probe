@@ -22,6 +22,7 @@ swig -c++ -lua -o vendor/upstream/src/swig/freekill-wrap.cxx vendor/upstream/src
   -DCMAKE_XCODE_ATTRIBUTE_COMPILER_INDEX_STORE_ENABLE=NO -DCMAKE_XCODE_ATTRIBUTE_GCC_OPTIMIZATION_LEVEL=s
 cmake --build build-ios --target FKProbe --config Release --parallel 4 -- -quiet CODE_SIGNING_ALLOWED=NO > "$RUNNER_TEMP/build.log" 2>&1 || {
   tail -35 "$RUNNER_TEMP/build.log" | cut -c1-400
+  grep 'referenced from:' "$RUNNER_TEMP/build.log" | cut -c1-190 | head -100 || true
   grep -E -C 3 'error:|Undefined symbols|duplicate symbol|symbol\(s\) not found|ld: |failed' "$RUNNER_TEMP/build.log" | cut -c1-400 | tail -140
   exit 1
 }

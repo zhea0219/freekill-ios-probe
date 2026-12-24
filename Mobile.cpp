@@ -206,6 +206,7 @@ static QString prepareRuntime(Startup *ui) {
 }
 
 int main(int argc,char **argv) {
+    qputenv("QT_MEDIA_BACKEND","darwin");
     QApplication app(argc,argv);
     app.setOrganizationName("FKProbe");
     app.setApplicationName("FKProbe");
