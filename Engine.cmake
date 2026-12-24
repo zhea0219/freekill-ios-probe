@@ -1,0 +1,11 @@
+file(GLOB CXX client/*.cpp core/*.cpp network/*.cpp server/*.cpp server/*/*.cpp)
+list(FILTER CXX EXCLUDE REGEX "/server/cli/")
+add_library(engine STATIC ${CXX} ui/qmlbackend.cpp swig/freekill-wrap.cxx)
+target_precompile_headers(engine PRIVATE pch.h)
+target_compile_definitions(engine PUBLIC FK_VERSION="0.5.27")
+target_include_directories(engine PUBLIC "${FK}" "${DEPS}/include" "${PROJECT_SOURCE_DIR}")
+target_link_libraries(engine PUBLIC Qt6::Core Qt6::Gui Qt6::Widgets Qt6::Qml Qt6::Quick Qt6::Network Qt6::Concurrent lua54
+    "${DEPS}/lib/libgit2.a" "${DEPS}/lib/libcrypto.a" sqlite3 z iconv)
+include(Spine.cmake)
+target_sources(engine PRIVATE ${SPINE_PLUGIN_SRCS})
+target_link_libraries(engine PRIVATE Qt6::GuiPrivate Qt6::ShaderTools ${SPINE_LIBS})

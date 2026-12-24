@@ -1,0 +1,14 @@
+import QtQuick
+import QtQuick.Window
+import QtQuick.Controls
+import QtQuick.Controls.Material
+import QtQuick.Controls.Basic
+import QtQuick.Layouts
+import QtQuick.Dialogs
+import QtQuick.Shapes
+import QtQuick.Effects
+import QtMultimedia
+import Qt5Compat.GraphicalEffects
+import Qt.labs.folderlistmodel
+import Qt.labs.qmlmodels
+Item {}
