@@ -1,17 +1,22 @@
 name: iPhone compatibility probe
 on:
   workflow_dispatch:
+    inputs:
+      fallback:
+        description: Use the standard macOS 26 pool when the Xcode 27 pool is unavailable
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 concurrency:
-  group: ios-probe
+  group: ${{ inputs.fallback && 'ios-probe-macos26' || 'ios-probe' }}
   cancel-in-progress: false
 
 jobs:
   probe:
     if: github.event.repository.private == false
-    runs-on: xcode-27
+    runs-on: ${{ inputs.fallback && 'macos-26' || 'xcode-27' }}
     timeout-minutes: 20
     env:
       QT_VERSION: '6.11.3'
