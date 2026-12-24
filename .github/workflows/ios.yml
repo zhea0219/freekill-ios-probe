@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
     inputs:
       fallback:
-        description: Use the standard macOS 26 pool when the Xcode 27 pool is unavailable
+        description: Use a standard Intel macOS 26 host when Apple Silicon hosts are unavailable
         type: boolean
         default: false
 
@@ -16,7 +16,7 @@ concurrency:
 jobs:
   probe:
     if: github.event.repository.private == false
-    runs-on: ${{ inputs.fallback && 'macos-26' || 'xcode-27' }}
+    runs-on: ${{ inputs.fallback && 'macos-26-intel' || 'xcode-27' }}
     timeout-minutes: 20
     env:
       QT_VERSION: '6.11.3'
