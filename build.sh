@@ -1,5 +1,6 @@
 set -euo pipefail
-command -v swig || brew install swig
+command -v swig || python -m pip install --only-binary=:all: swig==4.3.1 || brew install swig
+swig -version
 cd vendor
 git init -q upstream
 cd upstream
@@ -7,7 +8,10 @@ git remote add origin https://github.com/Qsgs-Fans/FreeKill.git
 git -c protocol.version=2 fetch -q --filter=blob:none --depth=1 origin 90a199780781b774025c07bf9446c6a127375f71
 git config remote.origin.promisor true
 git config remote.origin.partialclonefilter blob:none
-git checkout FETCH_HEAD -- src
+git sparse-checkout init --no-cone
+printf '/src/\n' > .git/info/sparse-checkout
+git checkout -q --detach FETCH_HEAD
+echo "Native sources ready"
 cd ../..
 python prepare.py
 swig -c++ -lua -o vendor/upstream/src/swig/freekill-wrap.cxx vendor/upstream/src/swig/freekill.i

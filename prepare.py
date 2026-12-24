@@ -63,6 +63,7 @@ replace(p,'  L->call("ClientCallback",','''  if(mobileOwner && mobileVerified &&
   L->call("ClientCallback",''')
 p='core/packman.cpp'
 inject(p)
+replace(p,'#include <git2/errors.h>', '#include <git2/errors.h>\n#include <git2/sys/errors.h>')
 replace(p,'  bool ret = is_head_newer_than_commit','  if (Mobile::bundled("freekill-core")) return true;\n  bool ret = is_head_newer_than_commit')
 replace(p,'  auto f = [=, this] {','''  auto f = [=, this] {
     const auto incoming=QJsonDocument::fromJson(jsonData.toUtf8()).array();
