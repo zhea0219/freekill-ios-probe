@@ -25,11 +25,14 @@ add_library(fktransport STATIC vendor/network/client_socket.cpp vendor/network/c
 target_include_directories(fktransport PUBLIC "${VENDOR}")
 target_precompile_headers(fktransport PRIVATE <QtCore/QtCore> <QtNetwork/QtNetwork>)
 target_link_libraries(fktransport PUBLIC Qt6::Core Qt6::Network crypto)
-qt_add_executable(FKProbe MACOSX_BUNDLE main.cpp)
-qt_add_qml_module(FKProbe URI Lab.Probe VERSION 1.0 QML_FILES Main.qml)
+qt_add_executable(FKProbe MACOSX_BUNDLE main.cpp Lobby.cpp Lobby.h)
+if(NOT IOS)
+    target_sources(FKProbe PRIVATE mock.cpp)
+endif()
+qt_add_qml_module(FKProbe URI Lab.Probe VERSION 1.0 QML_FILES Main.qml Hall.qml)
 target_link_libraries(FKProbe PRIVATE Qt6::Quick fktransport lua54)
 set_target_properties(FKProbe PROPERTIES
     MACOSX_BUNDLE_GUI_IDENTIFIER "org.example.fkprobe"
-    MACOSX_BUNDLE_BUNDLE_VERSION "1"
-    MACOSX_BUNDLE_SHORT_VERSION_STRING "0.1.0"
+    MACOSX_BUNDLE_BUNDLE_VERSION "2"
+    MACOSX_BUNDLE_SHORT_VERSION_STRING "0.2.0"
     XCODE_ATTRIBUTE_PRODUCT_BUNDLE_IDENTIFIER "org.example.fkprobe")

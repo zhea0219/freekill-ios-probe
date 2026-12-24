@@ -1,8 +1,10 @@
 # FreeKill iOS compatibility probe
 
-This is an unofficial build experiment, not a playable game. It uses Qt Quick, an embedded Lua chunk and the original ClientSocket from FreeKill v0.5.27. A temporary TCP listener on 127.0.0.1 sends a locally generated CBOR frame to the client. No external game connection, remote scripts, accounts, game assets or signing material are involved.
+This unofficial experiment uses Qt Quick, an embedded Lua check and ClientSocket from FreeKill v0.5.27. The public IPA has no endpoint, credentials, signing material or game content. By default it runs a loopback test. A locally configured build adds read-only room browsing after explicit sign-in. Gameplay is out of scope.
 
-Run the manual workflow on a public repository with a standard macOS runner. It verifies the downloaded source hashes, builds an unsigned arm64 device app, then runs a separate native macOS self-test. A passing host test does not prove that the app can be installed or run on a phone. The unsigned IPA requires signing before use. The project deliberately omits game login, package management and gameplay.
+The local build expects Lobby.json and Scripts.fk in the unsigned application bundle before signing. The JSON holds host (literal IP), port, pin (SHA-256 of the server public PEM), scripts (SHA-256 of Scripts.fk), count and packages. The snapshot is a qCompress stream of alternating length-prefixed UTF-8 paths and LF-normalized script bytes in server manifest order. It is checked locally, never executed. Keep these files private. The server key is checked before password encryption. This protocol does not provide TLS for the session. Use a dedicated game password. New names may register automatically and an active session can be displaced.
+
+Run the manual workflow on a public repository with a standard macOS runner. It verifies source hashes, builds an unsigned arm64 device app, and runs native macOS tests including a local mock server. The unsigned IPA needs signing before use. These tests do not verify real accounts or a physical phone.
 
 For a local macOS self-test, use Python 3.12+, Qt 6.11.3, OpenSSL 3, CMake and Ninja. Run `python3 fetch.py`, then use the native build commands in the workflow. Downloaded dependencies stay under the ignored vendor directory.
 

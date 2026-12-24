@@ -5,6 +5,7 @@
 #include <QQmlApplicationEngine>
 #include <lua.hpp>
 #include "network/client_socket.h"
+#include "Lobby.h"
 
 // Run an embedded, fixed Lua chunk. No library for file access or downloaded code.
 static bool checkLua() {
@@ -67,8 +68,23 @@ private:
 
 int main(int argc, char **argv) {
     QGuiApplication app(argc, argv);
+    app.setOrganizationName("FKProbe");
+    app.setApplicationName("FKProbe");
+#ifndef Q_OS_IOS
+    if (app.arguments().contains("--lobby-test")) {
+        extern int mockLobby();
+        return mockLobby();
+    }
+#endif
     Probe probe;
+    Lobby lobby;
     QQmlApplicationEngine engine;
+    if (!app.arguments().contains("--self-test") && lobby.configure(app.applicationDirPath())) {
+        engine.setInitialProperties({{"session", QVariant::fromValue<QObject *>(&lobby)}});
+        engine.loadFromModule("Lab.Probe", "Hall");
+        if (engine.rootObjects().isEmpty()) return 2;
+        return app.exec();
+    }
     engine.setInitialProperties({{"probe", QVariant::fromValue<QObject *>(&probe)}});
     engine.loadFromModule("Lab.Probe", "Main");
     if (engine.rootObjects().isEmpty()) return 2;

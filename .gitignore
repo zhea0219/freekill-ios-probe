@@ -3,3 +3,5 @@
 /out/
 *.ipa
 .DS_Store
+Lobby.json
+Scripts.fk
