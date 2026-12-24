@@ -1,9 +1,26 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Host-only integration test. All traffic is local and credentials are synthetic.
 #include "Lobby.h"
+#include "Keychain.h"
 #include <QQmlApplicationEngine>
 #include <openssl/pem.h>
 #include <openssl/rsa.h>
+
+// Host fixture only. Never link this backend into an iPhone build.
+namespace LoginStore {
+static QHash<QByteArray,QByteArray> records;
+Result read(const QByteArray &scope,QByteArray &value) {
+    if(!records.contains(scope))return Missing;
+    value=records.value(scope);
+    return Ok;
+}
+bool save(const QByteArray &scope,const QByteArray &value) {
+    records.insert(scope,value);return true;
+}
+bool remove(const QByteArray &scope) {
+    records.remove(scope);return true;
+}
+}
 
 static QByteArray event(const QByteArray &cmd, const QCborValue &body, bool compress=false) {
     auto bytes=body.toCbor();
@@ -60,8 +77,19 @@ int mockLobby() {
     const bool ready=until([&]{return lobby.view()["status"].toString().startsWith("4 / 20");});
     qInfo()<<"Mock UDP response bytes"<<udpResult<<"decoded"<<ready;
     CHECK(ready)
-    for(int i=0;i<3;i++) {
-        lobby.login("fixture","fake");
+    for(int i=0;i<5;i++) {
+        if(i<=2)CHECK(LoginStore::records.isEmpty())
+        if(i==4) {
+            Lobby restarted;
+            CHECK(restarted.configure(dir.path()))
+            CHECK(restarted.view()["savedName"].toString()=="fixture")
+            CHECK(LoginStore::records.size()==1 && LoginStore::records.cbegin().value()==QByteArray("fixture\0fake",12))
+            lobby.loginSaved("different");
+            CHECK(!lobby.view()["busy"].toBool())
+            lobby.loginSaved("fixture");
+        } else {
+            lobby.login("fixture",i==3 ? "incorrect" : "fake");
+        }
         CHECK(until([&]{return srv.hasPendingConnections();}))
         auto *peer=srv.nextPendingConnection();
         auto hello=event("NetworkDelayTest",i?pem:QByteArray("other"));
@@ -84,6 +112,13 @@ int mockLobby() {
             CHECK(lobby.view()["message"].toString().contains("扩展"))
             continue;
         }
+        if(i==3) {
+            peer->write(event("ErrorDlg",QString("password")));
+            CHECK(until([&]{return !lobby.view()["busy"].toBool();}))
+            CHECK(lobby.view()["savedName"].toString()=="fixture")
+            continue;
+        }
+        if(i==2)CHECK(LoginStore::records.isEmpty())
         peer->write(event("Setup",QCborArray{1,QByteArray("fixture"),QByteArray("p")})+
             event("EnterLobby",QCborValue())+event("UpdatePlayerNum",QCborArray{2,4})+
             event("Heartbeat",QCborValue()));
@@ -93,8 +128,12 @@ int mockLobby() {
         CHECK(until([&]{return lobby.view()["rooms"].toList().size()==1;}))
         CHECK(lobby.view()["online"].toBool() && lobby.view()["rooms"].toList().first().toMap()["locked"].toBool())
         lobby.logout();
+        CHECK(lobby.view()["savedName"].toString()=="fixture")
         CHECK(!lobby.view()["online"].toBool() && lobby.view()["rooms"].toList().isEmpty())
     }
+    lobby.forgetLogin();
+    CHECK(lobby.view()["savedName"].toString().isEmpty() && LoginStore::records.isEmpty())
+    qInfo()<<"PASS: save on lobby, restore, wrong account, failed replacement, saved login, forget (in-memory fixture)";
     CHECK(save("Scripts.fk",packed+"x"))
     Lobby invalid;
     CHECK(invalid.configure(dir.path()) && !invalid.view()["ready"].toBool())

@@ -14,6 +14,8 @@ public:
     bool configure(const QString &dir);
     Q_INVOKABLE void query();
     Q_INVOKABLE void login(QString name, QString password);
+    Q_INVOKABLE void loginSaved(QString name);
+    Q_INVOKABLE void forgetLogin();
     Q_INVOKABLE void refresh();
     Q_INVOKABLE void logout();
 signals:
@@ -21,6 +23,9 @@ signals:
 private:
     void close(const QString &message);
     void resetPassword();
+    void beginLogin();
+    bool readLogin(bool usePassword);
+    void rememberLogin();
     void packet(const QCborArray &frame);
     void send(const QByteArray &command, const QCborValue &body);
     bool verify(const QByteArray &snapshot, int expected);
@@ -31,7 +36,8 @@ private:
     ClientSocket *client = nullptr;
     QHostAddress address;
     quint16 port = 0;
-    QByteArray pin, pass, checksum;
+    QByteArray pin, pass, checksum, scope;
+    bool rememberPending = false;
     QString user;
     QVariantMap fields;
 };

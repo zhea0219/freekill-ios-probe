@@ -8,6 +8,10 @@ Window {
     required property var session
     readonly property var v: session.view
     readonly property bool online: v.online
+    readonly property string savedName: v.savedName || ""
+    readonly property bool savedAvailable: savedName.length>0 && account.input.text.trim()===savedName
+    readonly property bool useSaved: savedAvailable && password.input.text.length===0
+    Component.onCompleted: account.input.text=savedName
     readonly property bool typing: Qt.inputMethod.visible && !online
     property bool availableOnly: false
     readonly property var visibleRooms: availableOnly ? v.rooms.filter(r => !r.old && r.players < r.capacity) : v.rooms
@@ -196,6 +200,25 @@ Window {
                     }
                     Column {
                         anchors.bottom: parent.bottom; width: parent.width; spacing: 9
+                        Btn {
+                            label: "清除已存账号和密码"
+                            visible: root.savedName.length>0 || !!root.v.storeWarning
+                            enabled: !root.v.busy
+                            onTapped: {
+                                root.session.forgetLogin()
+                                if (!root.savedName && !root.v.storeWarning) {
+                                    account.input.clear()
+                                    password.input.clear()
+                                }
+                            }
+                        }
+                        Label {
+                            text: root.v.storeWarning || (root.savedName.length ?
+                                "已保存 " + root.savedName + " 的登录信息，输入新密码可更新。" :
+                                "成功进入大厅后，账号和密码会保存在本机钥匙串。")
+                            color: root.v.storeWarning ? "#973726" : "#20537b"
+                            width: parent.width; wrapMode: Text.Wrap; font.pixelSize: 15
+                        }
                         Label {
                             width: parent.width; wrapMode: Text.Wrap
                             text: root.v.message; visible: text.length>0
@@ -247,6 +270,11 @@ Window {
                     Field {
                         id: password; width: account.width
                         label: "密码"; secure: true
+                        Label {
+                            x: 10; y: 15; width: parent.width-17; height: parent.height-15
+                            visible: root.useSaved && !password.input.activeFocus
+                            text: "已保存"; font.pixelSize: 17; color: "#285b78"
+                        }
                         input.onAccepted: {safe.forceActiveFocus();Qt.inputMethod.hide()}
                     }
                     Btn {
@@ -257,15 +285,17 @@ Window {
                 Btn {
                     width: parent.width; height: 54; anchors.bottom: parent.bottom
                     visible: !root.typing
-                    label: root.v.busy ? "取消连接" : "登录（首次登录自动注册）"
-                    enabled: root.v.busy || (root.v.ready && account.input.text.trim().length>0 && password.input.text.length>0)
+                    label: root.v.busy ? "取消连接" : root.useSaved ? "登录" : "登录（首次登录自动注册）"
+                    enabled: root.v.busy || (root.v.ready && account.input.text.trim().length>0 && (root.useSaved || password.input.text.length>0))
                     onTapped: {
                         if (root.v.busy) { root.session.logout(); return }
+                        const stored=root.useSaved
                         const pw=password.input.text
                         password.input.clear()
                         safe.forceActiveFocus()
                         Qt.inputMethod.hide()
-                        root.session.login(account.input.text,pw)
+                        if (stored) root.session.loginSaved(account.input.text.trim())
+                        else root.session.login(account.input.text,pw)
                     }
                 }
             }
@@ -364,7 +394,8 @@ Window {
                     }
                     Label {
                         anchors.centerIn: parent; color:"#465864"
-                        text:"大厅预览  ·  仅浏览房间" + (root.v.updated ? "   "+root.v.updated : "")
+                        width:parent.width-482;horizontalAlignment: Text.AlignHCenter
+                        text:root.v.storeWarning || ("大厅预览  ·  仅浏览房间" + (root.v.updated ? "   "+root.v.updated : ""))
                     }
                     Btn {
                         anchors.right:parent.right;anchors.verticalCenter:parent.verticalCenter;anchors.rightMargin:22

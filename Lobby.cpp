@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "Lobby.h"
+#include "Keychain.h"
 #include "network/client_socket.h"
 #include <openssl/rand.h>
 #include <openssl/pem.h>
@@ -49,7 +50,7 @@ Lobby::Lobby(QObject *parent) : QObject(parent) {
         {"status","未检测"},{"message","未加载本地配置"},{"name",""},{"address",""},
         {"version",""},{"counts",""},{"packages",0},{"rooms",QVariantList{}},{"updated",""},
         {"host",""},{"port",""},{"description",""},{"notice",""},{"icon",""},{"occupancy","? / ??"},
-        {"latency",""}};
+        {"latency",""},{"savedName",""},{"storeWarning",""}};
     for (auto *timer : {&deadline,&statusTimer,&roomTimer}) timer->setSingleShot(true);
     connect(&deadline,&QTimer::timeout,this,[this] {close(phase==Online ?
         "连接已超时，请重新登录。" : "登录超时，请检查网络或服务器状态。");});
@@ -87,6 +88,8 @@ bool Lobby::configure(const QString &dir) {
         fields["icon"]=QUrl::fromLocalFile(dir+"/Server.png").toString();
     fields["packages"]=cfg.value("packages").toInt();
     fields["message"]="";
+    scope=digest(fields["address"].toString().toUtf8()+"|"+pin,QCryptographicHash::Sha256);
+    readLogin(false);
     query();
     return true;
 }
@@ -124,9 +127,63 @@ void Lobby::query() {
     if(sock->writeDatagram(QByteArray("fkGetDetail,ios"),address,port)<0)statusTimer.start(1);
 }
 
+static void wipe(QByteArray &data) {
+    if(!data.isEmpty()) OPENSSL_cleanse(data.data(),size_t(data.size()));
+    data.clear();
+}
+
 void Lobby::resetPassword() {
-    if(!pass.isEmpty()) OPENSSL_cleanse(pass.data(),size_t(pass.size()));
-    pass.clear();
+    wipe(pass);
+    rememberPending=false;
+}
+
+bool Lobby::readLogin(bool usePassword) {
+    QByteArray record;
+    const auto status=LoginStore::read(scope,record);
+    const auto split=record.indexOf('\0');
+    const auto name=split>0 ? QString::fromUtf8(record.constData(),split) : QString();
+    bool valid=status==LoginStore::Ok && split>0 && split<=64 &&
+        record.size()>split+1 && record.size()-split-1<=128 &&
+        record.indexOf('\0',split+1)<0 && name.trimmed()==name;
+    if(usePassword && valid && name==user) {
+        pass=QByteArray(record.constData()+split+1,record.size()-split-1);
+    }
+    wipe(record);
+    fields["savedName"]=valid ? name : QString();
+    fields["storeWarning"]=!valid && status!=LoginStore::Missing ?
+        QStringLiteral("无法读取本机钥匙串，请解锁后重试或手动输入密码。") : QString();
+    return valid && (!usePassword || name==user);
+}
+
+void Lobby::rememberLogin() {
+    if(rememberPending && !pass.isEmpty()) {
+        auto record=user.toUtf8();
+        record.append('\0').append(pass);
+        if(LoginStore::save(scope,record)) {
+            fields["savedName"]=user;
+            fields["storeWarning"]="";
+        } else {
+            fields["storeWarning"]="本次登录成功，但密码未能保存到本机钥匙串。";
+        }
+        wipe(record);
+    }
+    resetPassword();
+}
+
+void Lobby::forgetLogin() {
+    if(phase!=Idle || scope.isEmpty())return;
+    if(LoginStore::remove(scope)) {
+        fields["savedName"]="";fields["storeWarning"]="";fields["message"]="已清除本机保存的登录信息。";
+        user.clear();
+    } else fields["storeWarning"]="清除失败，请解锁后重试。";
+    emit changed();
+}
+
+void Lobby::loginSaved(QString name) {
+    if(!port || phase!=Idle || name.isEmpty() || name!=fields["savedName"].toString())return;
+    user=name;
+    if(!readLogin(true)){close("无法使用已存密码，请重新输入。");return;}
+    beginLogin();
 }
 
 void Lobby::close(const QString &msg) {
@@ -154,7 +211,11 @@ void Lobby::login(QString name,QString password) {
        password.toUtf8().size()>128 || password.contains(QChar::Null) || name.contains(QChar::Null)) {
         close("请检查游戏账号和密码。");return;
     }
-    user=name;pass=password.toUtf8();
+    user=name;pass=password.toUtf8();rememberPending=true;
+    beginLogin();
+}
+
+void Lobby::beginLogin() {
     phase=Connecting;
     fields["busy"]=true;fields["message"]="正在核对服务器身份…";emit changed();
     auto *channel=new ClientSocket;
@@ -226,6 +287,7 @@ void Lobby::packet(const QCborArray &frame) {
     if(cmd=="Heartbeat") {if(phase==Online)deadline.start(180000);send("Heartbeat",QCborValue(QString("")));return;}
     if(cmd=="EnterRoom") {close("该账号正在对局中，请用完整客户端重连。");return;}
     if(cmd=="EnterLobby" && phase==Waiting) {
+        rememberLogin();
         phase=Online;fields["busy"]=false;fields["online"]=true;fields["message"]="";
         deadline.start(180000);refresh();return;
     }
@@ -240,7 +302,7 @@ void Lobby::packet(const QCborArray &frame) {
             close("服务器公钥不匹配，未发送登录信息。");return;
         }
         const auto encrypted=seal(key,pass);
-        resetPassword();
+        if(!rememberPending) resetPassword();
         if(encrypted.isEmpty()){close("无法加密登录信息。");return;}
         QSettings prefs;
         auto uuid=prefs.value("installId").toString();
