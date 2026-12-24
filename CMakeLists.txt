@@ -10,6 +10,8 @@ list(FILTER LUA_SOURCES EXCLUDE REGEX "/(lua|luac|onelua)[.]c$")
 add_library(lua54 STATIC ${LUA_SOURCES})
 target_include_directories(lua54 PUBLIC "${VENDOR}/lua-5.4.8/src")
 if(IOS)
+    # Lua's iOS port avoids the unavailable system() call in loslib.c.
+    target_compile_definitions(lua54 PRIVATE LUA_USE_IOS)
     add_library(crypto STATIC IMPORTED)
     set_target_properties(crypto PROPERTIES
         IMPORTED_LOCATION "${VENDOR}/openssl-3.5.10/libcrypto.a"
