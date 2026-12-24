@@ -4,6 +4,7 @@
 #include <openssl/rand.h>
 #include <openssl/pem.h>
 #include <openssl/rsa.h>
+#include <QTextDocumentFragment>
 
 static QByteArray digest(const QByteArray &data, QCryptographicHash::Algorithm kind) {
     return QCryptographicHash::hash(data,kind).toHex();
@@ -46,7 +47,9 @@ bool Lobby::verify(const QByteArray &compressed, int expected) {
 Lobby::Lobby(QObject *parent) : QObject(parent) {
     fields={{"ready",false},{"busy",false},{"online",false},{"loading",false},
         {"status","未检测"},{"message","未加载本地配置"},{"name",""},{"address",""},
-        {"version",""},{"counts",""},{"packages",0},{"rooms",QVariantList{}},{"updated",""}};
+        {"version",""},{"counts",""},{"packages",0},{"rooms",QVariantList{}},{"updated",""},
+        {"host",""},{"port",""},{"description",""},{"notice",""},{"icon",""},{"occupancy","? / ??"},
+        {"latency",""}};
     for (auto *timer : {&deadline,&statusTimer,&roomTimer}) timer->setSingleShot(true);
     connect(&deadline,&QTimer::timeout,this,[this] {close(phase==Online ?
         "连接已超时，请重新登录。" : "登录超时，请检查网络或服务器状态。");});
@@ -78,6 +81,10 @@ bool Lobby::configure(const QString &dir) {
     port=quint16(n);
     fields["ready"]=true;
     fields["address"]=address.toString()+":"+QString::number(port);
+    fields["host"]=address.toString();
+    fields["port"]=QString::number(port);
+    if(QFile::exists(dir+"/Server.png"))
+        fields["icon"]=QUrl::fromLocalFile(dir+"/Server.png").toString();
     fields["packages"]=cfg.value("packages").toInt();
     fields["message"]="";
     query();
@@ -97,12 +104,16 @@ void Lobby::query() {
             statusTimer.stop();
             fields["status"]=QString("%1 / %2 在线   ·   %3 ms").arg(a[4].toInt()).arg(a[3].toInt()).arg(watch.elapsed());
             fields["version"]=a[0].toString().left(15);
+            fields["occupancy"]=QString("%1/%2").arg(a[4].toInt()).arg(a[3].toInt());
+            fields["latency"]=QString("%1 ms").arg(watch.elapsed());
+            fields["description"]=QTextDocumentFragment::fromHtml(a[2].toString().left(4096)).toPlainText().trimmed();
             udp=nullptr;
             sock->deleteLater();
             emit changed();
         }
     });
-    fields["status"]="正在检测…"; fields["version"]=""; emit changed();
+    fields["status"]="正在检测…"; fields["version"]="";
+    fields["occupancy"]="? / ??";fields["latency"]="";emit changed();
     watch.start(); statusTimer.start(4000);
     sock->writeDatagram(QByteArray("fkGetDetail,ios"),address,port);
 }
@@ -124,7 +135,7 @@ void Lobby::close(const QString &msg) {
     }
     fields["busy"]=false;fields["online"]=false;fields["loading"]=false;
     fields["name"]="";fields["counts"]="";fields["rooms"]=QVariantList{};
-    fields["message"]=msg;fields["updated"]="";
+    fields["message"]=msg;fields["updated"]="";fields["notice"]="";
     emit changed();
 }
 
@@ -212,7 +223,8 @@ void Lobby::packet(const QCborArray &frame) {
         phase=Online;fields["busy"]=false;fields["online"]=true;fields["message"]="";
         deadline.start(180000);refresh();return;
     }
-    if(cmd!="NetworkDelayTest" && cmd!="Setup" && cmd!="UpdatePlayerNum" && cmd!="UpdateRoomList")return;
+    if(cmd!="NetworkDelayTest" && cmd!="Setup" && cmd!="UpdatePlayerNum" && cmd!="UpdateRoomList"
+       && cmd!="SetServerSettings")return;
     QCborParserError err;
     const auto data=QCborValue::fromCbor(raw,&err);
     if(err.error!=QCborError::NoError){close("无法识别服务器数据。");return;}
@@ -235,7 +247,10 @@ void Lobby::packet(const QCborArray &frame) {
         return;
     }
     const auto a=data.toArray();
-    if(cmd=="Setup" && phase==Authenticating) {
+    if(cmd=="SetServerSettings" && a.size()>0) {
+        fields["notice"]=QTextDocumentFragment::fromHtml(asText(a[0]).left(8192)).toPlainText().trimmed();
+        emit changed();
+    } else if(cmd=="Setup" && phase==Authenticating) {
         if(a.size()<3 || asText(a[1])!=user){close("账号信息与服务器响应不符。");return;}
         phase=Waiting;fields["name"]=user;fields["message"]="正在进入大厅…";emit changed();
     } else if(cmd=="UpdatePlayerNum" && a.size()>=2) {
