@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "RuntimeEntry.h"
+#include "BuiltinMedia.h"
 #include <QCoreApplication>
 #include <QTemporaryDir>
 #include <QDebug>
@@ -34,4 +35,28 @@ int main(int argc, char **argv) {
             || engine.rootObjects().first()->property("result").toInt()!=42) return 3;
     }
     qInfo()<<"PASS: module and script on both aliased and canonical paths";
+    const auto card=QStringLiteral("packages/standard_cards/image/card/sample.png");
+    const auto home=real+sub;
+    if(!QDir().mkpath(real+"/BuiltinMedia/packages/standard_cards/image/card"))return 4;
+    QFile src(real+"/BuiltinMedia/"+card);
+    const QByteArray fixture("sample");
+    if(!src.open(QIODevice::WriteOnly) || src.write(fixture)!=fixture.size())return 5;
+    src.close();
+    const QString sha=QString::fromLatin1(QCryptographicHash::hash(fixture,QCryptographicHash::Sha256).toHex());
+    const QJsonObject media{{card,sha}};
+    if(BuiltinMedia::install(real,home,QJsonObject{{card,"bad"}})
+        || BuiltinMedia::install(real,home,QJsonObject{{"../invalid",sha}})
+        || !BuiltinMedia::install(real,home,media))return 6;
+    QFile target(home+"/"+card);
+    if(!target.open(QIODevice::ReadOnly) || target.readAll()!=fixture)return 7;
+    target.close();
+    if(!target.open(QIODevice::WriteOnly) || target.write("custom")!=6)return 8;
+    target.close();
+    if(!BuiltinMedia::install(real,home,media) || !target.open(QIODevice::ReadOnly)
+        || target.readAll()!="custom")return 9;
+    QJsonObject conf{{"bgmFile","file:///old/runtime-123/audio/system/bgm.mp3"},
+                     {"roomBg","file:///custom.jpg"},{"bgmVolume",0}};
+    BuiltinMedia::resetStaleDefaults(conf,home);
+    if(conf.contains("bgmFile") || !conf.contains("roomBg") || conf["bgmVolume"].toInt(-1)!=0)return 10;
+    qInfo()<<"PASS: supplemental media, integrity, preservation and URL migration";
 }

@@ -57,7 +57,7 @@ ApplicationWindow {
                 onClicked:confirm.open()
             }
         }
-        Label {text:"iOS   /   0.3.1";color:"#8cabbc";font.pixelSize:13}
+        Label {text:"iOS   /   0.3.2";color:"#8cabbc";font.pixelSize:13}
     }
     Dialog {
         id:confirm

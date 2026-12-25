@@ -4,6 +4,7 @@
 #include "core/c-wrapper.h"
 #include "Mobile.h"
 #include "RuntimeEntry.h"
+#include "BuiltinMedia.h"
 #include "Keychain.h"
 #include "ui/qmlbackend.h"
 #include "core/packman.h"
@@ -65,6 +66,7 @@ void accepted(const QString &name,const QString &password) {
 }
 QString load(const QString &json) {
     auto obj=QJsonDocument::fromJson(json.toUtf8()).object();
+    BuiltinMedia::resetStaleDefaults(obj,home);
     auto list=obj.value("favoriteServers").toArray();
     auto name=remembered();
     auto host=profile.value("host").toString();
@@ -203,6 +205,8 @@ static QString prepareRuntime(Startup *ui) {
     }
     home=QDir(home).canonicalPath();
     if(home.isEmpty() || !QDir::setCurrent(home) || !QFile::exists("packages/freekill-core/Fk/main.qml"))return "无法启动游戏界面";
+    if(!BuiltinMedia::install(folder,home,profile.value("builtinMedia").toObject()))
+        return "内置资源补充失败，请检查可用空间及安装包完整性";
     QDir().mkpath("recording");QDir().mkpath("assets");
     return {};
 }
