@@ -3,6 +3,7 @@
 #include <QCoreApplication>
 #include <QTemporaryDir>
 #include <QDebug>
+#include <unistd.h>
 
 int main(int argc, char **argv) {
     QCoreApplication app(argc,argv);
@@ -10,7 +11,8 @@ int main(int argc, char **argv) {
     if (!tmp.isValid()) return 1;
     const QString real=tmp.filePath("real"), alias=tmp.filePath("alias");
     const QString sub="/Library/Application Support/Probe/runtime-123/packages/core";
-    if (!QDir().mkpath(real+sub+"/Fk/Base") || !QFile::link(real,alias)) return 2;
+    if (!QDir().mkpath(real+sub+"/Fk/Base") ||
+        ::symlink(QFile::encodeName(real).constData(),QFile::encodeName(alias).constData())!=0) return 2;
     auto put=[&](QString name,QByteArray data) {
         QFile f(real+sub+"/Fk/"+name);
         if (!f.open(QIODevice::WriteOnly) || f.write(data)!=data.size()) qFatal("Fixture write failed");

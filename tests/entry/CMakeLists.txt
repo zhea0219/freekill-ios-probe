@@ -1,0 +1,6 @@
+cmake_minimum_required(VERSION 3.24)
+project(EntryCheck LANGUAGES CXX)
+find_package(Qt6 6.10 REQUIRED COMPONENTS Core Qml)
+add_executable(path-test ../../path-test.cpp)
+target_compile_features(path-test PRIVATE cxx_std_20)
+target_link_libraries(path-test PRIVATE Qt6::Core Qt6::Qml)
