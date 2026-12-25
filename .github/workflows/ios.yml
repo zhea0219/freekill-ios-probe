@@ -82,5 +82,10 @@ jobs:
           retention-days: 2
       - name: Check module imports through sandbox aliases
         run: |
-          clang++ -std=c++20 path-test.cpp -F"$QT_BASE/macos/lib" -framework QtCore -framework QtQml -framework QtNetwork -Wl,-rpath,"$QT_BASE/macos/lib" -o "$RUNNER_TEMP/path-test"
+          lib="$QT_BASE/macos/lib"
+          clang++ -std=c++20 path-test.cpp -F"$lib" \
+            -I"$lib/QtCore.framework/Headers" -I"$lib/QtQml.framework/Headers" \
+            -I"$lib/QtNetwork.framework/Headers" \
+            -framework QtCore -framework QtQml -framework QtNetwork \
+            -Wl,-rpath,"$lib" -o "$RUNNER_TEMP/path-test"
           QML_IMPORT_PATH="$QT_BASE/macos/qml" "$RUNNER_TEMP/path-test"
