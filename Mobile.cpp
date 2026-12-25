@@ -3,6 +3,7 @@
 #include <QtEndian>
 #include "core/c-wrapper.h"
 #include "Mobile.h"
+#include "RuntimeEntry.h"
 #include "Keychain.h"
 #include "ui/qmlbackend.h"
 #include "core/packman.h"
@@ -200,7 +201,8 @@ static QString prepareRuntime(Startup *ui) {
             return "无法启用游戏资源";
         dir.setAutoRemove(false);
     }
-    if(!QDir::setCurrent(home) || !QFile::exists("packages/freekill-core/Fk/main.qml"))return "无法启动游戏界面";
+    home=QDir(home).canonicalPath();
+    if(home.isEmpty() || !QDir::setCurrent(home) || !QFile::exists("packages/freekill-core/Fk/main.qml"))return "无法启动游戏界面";
     QDir().mkpath("recording");QDir().mkpath("assets");
     return {};
 }
@@ -251,15 +253,21 @@ int main(int argc,char **argv) {
             ctx->setContextProperty("AppPath",QUrl::fromLocalFile(home));
             registerSpineQmlTypes();
             QString dir=home+"/packages/freekill-core";
-            engine->addImportPath(dir);
             QStringList errors;
             const auto connection=QObject::connect(engine,&QQmlEngine::warnings,&ui,[&](const QList<QQmlError> &items){
-                for(const auto &item:items)errors<<item.description().left(160);
+                for(const auto &item:items) {
+                    QString detail=item.toString();
+                    detail.replace(QRegularExpression("file:///private/var/mobile/[^\\n]*?/runtime-[a-f0-9]+/"),"private:/");
+                    detail.replace(QRegularExpression("file:///var/mobile/[^\\n]*?/runtime-[a-f0-9]+/"),"app:/");
+                    if(!errors.contains(detail))errors<<detail;
+                }
             });
-            engine->load(QUrl::fromLocalFile(dir+"/Fk/main.qml"));
+            const bool read=RuntimeEntry::start(*engine,dir);
             QObject::disconnect(connection);
+            if(!read){emit ui.status("无法读取游戏入口 Fk/main.qml",0,false,false);return;}
             if(engine->rootObjects().isEmpty()) {
-                emit ui.status("界面加载失败\n"+errors.mid(0,5).join("\n"),0,false,false);return;
+                while(errors.size()>10)errors.removeFirst();
+                emit ui.status("界面加载失败\n"+errors.join("\n"),0,false,false);return;
             }
             if(window)window->hide();
         });

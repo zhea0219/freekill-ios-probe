@@ -25,13 +25,22 @@ ApplicationWindow {
         width: Math.min(parent.width * 0.74, 480)
         spacing: 10
         Label { text:"FreeKill"; font.pixelSize:36; color:"#edfbf6"; font.bold:true }
-        Label {
-            id: note
-            text:"正在检查资源"
+        Flickable {
             Layout.fillWidth:true
-            textFormat:Text.PlainText
-            wrapMode: Text.WrapAnywhere
-            font.pixelSize:16; color:"#ccdfeb"
+            Layout.preferredHeight: Math.min(note.implicitHeight, root.height * 0.5)
+            contentWidth: width
+            contentHeight: note.implicitHeight
+            clip: true
+            flickableDirection: Flickable.VerticalFlick
+            ScrollBar.vertical: ScrollBar {}
+            Label {
+                id: note
+                width: parent.width - 12
+                text:"正在检查资源"
+                textFormat:Text.PlainText
+                wrapMode: Text.WrapAnywhere
+                font.pixelSize:16; color:"#ccdfeb"
+            }
         }
         ProgressBar { id:bar; from:0; to:100; Layout.fillWidth:true; visible:!root.ready }
         RowLayout {
@@ -48,7 +57,7 @@ ApplicationWindow {
                 onClicked:confirm.open()
             }
         }
-        Label {text:"iOS   /   0.3.0";color:"#8cabbc";font.pixelSize:13}
+        Label {text:"iOS   /   0.3.1";color:"#8cabbc";font.pixelSize:13}
     }
     Dialog {
         id:confirm

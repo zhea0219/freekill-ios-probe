@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
-project(FKProbe VERSION 0.3.0 LANGUAGES C CXX OBJCXX)
+project(FKProbe VERSION 0.3.1 LANGUAGES C CXX OBJCXX)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_OBJCXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -21,8 +21,8 @@ qt_import_plugins(FKProbe INCLUDE_BY_TYPE multimedia Qt6::QDarwinMediaPlugin
 set_source_files_properties(Keychain.mm Audio.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
 set_target_properties(FKProbe PROPERTIES
     MACOSX_BUNDLE_GUI_IDENTIFIER "org.example.fkprobe"
-    MACOSX_BUNDLE_BUNDLE_VERSION "4"
-    MACOSX_BUNDLE_SHORT_VERSION_STRING "0.3.0"
+    MACOSX_BUNDLE_BUNDLE_VERSION "5"
+    MACOSX_BUNDLE_SHORT_VERSION_STRING "${PROJECT_VERSION}"
     XCODE_ATTRIBUTE_PRODUCT_BUNDLE_IDENTIFIER "org.example.fkprobe")
 qt_add_qml_module(FKProbe URI Device.Entry VERSION 1.0 QML_FILES Launch.qml Imports.qml)
 add_subdirectory(vendor/upstream/src)
